@@ -147,3 +147,36 @@ suite "camera fit and centering":
       let e = c.ndcExtents(aspect)
       check e.xmax <= 1.0'f32 and e.xmin >= -1.0'f32
       check e.ymax <= 1.0'f32 and e.ymin >= -1.0'f32
+
+suite "window resize":
+
+  test "resize keeps the image angular size and re-centering, without state":
+    for (yaw, pitch) in views:
+      for aspect in aspects:
+        var c: Camera
+        c.center = vec3(0.0)
+        c.half = shapes[0]
+        c.radius = 2.0'f32
+        c.yaw = yaw
+        c.pitch = pitch
+        c.dist = 3.0'f32 * c.radius
+        c.fitView(aspect)
+        let before = c.ndcExtents(aspect)
+        let distBefore = c.dist
+        # resize to a tall strip, then to a wide banner, then back
+        for newAspect in [0.593'f32, 2.4'f32, aspect]:
+          c.handleResize(newAspect)
+          check c.dist == distBefore      # camera parameters untouched
+          let e = c.ndcExtents(newAspect)
+          # centered at the new aspect
+          check abs(e.xmin + e.xmax) / 2.0'f32 < 0.005'f32
+          check abs(e.ymin + e.ymax) / 2.0'f32 < 0.005'f32
+          # vertical angular size preserved: the y extent (which maps to
+          # the fixed vertical fov) is unchanged by pure re-centering
+          check abs((e.ymax - e.ymin) - (before.ymax - before.ymin)) < 0.01'f32
+        # back at the original aspect: exactly the original image
+        let after = c.ndcExtents(aspect)
+        check abs(after.xmin - before.xmin) < 1e-4'f32
+        check abs(after.xmax - before.xmax) < 1e-4'f32
+        check abs(after.ymin - before.ymin) < 1e-4'f32
+        check abs(after.ymax - before.ymax) < 1e-4'f32

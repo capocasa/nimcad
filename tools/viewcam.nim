@@ -99,6 +99,7 @@ proc solveShift(offs: array[8, vmath.Vec3]; b: tuple[f, r, u: vmath.Vec3];
     var lo = 1.0e30
     var hi = -1.0e30
     for j in 0 ..< 8:
+      if zr[j] + d.float64 < 1.0e-3: continue  # corner at/behind the eye
       let v = (xr[j] - s) / ((zr[j] + d.float64) * tanX.float64)
       lo = min(lo, v); hi = max(hi, v)
     (lo + hi) * 0.5
@@ -194,3 +195,11 @@ proc wrapPitch*(p: var float32) =
   let twoPi = 2.0'f32 * PI
   if p > PI: p -= twoPi * floor((p + PI) / twoPi)
   if p < -PI: p += twoPi * floor((PI - p) / twoPi)
+
+proc handleResize*(c: var Camera, newAspect: float32) =
+  ## The camera itself never moves on resize: with a fixed vertical fov
+  ## the image keeps its angular size (perception-equivalent), the window
+  ## just reveals more or less around it. Resizing back restores the
+  ## previous image with no stored state. Only the perspective centering
+  ## must be re-solved, because it depends on the aspect.
+  c.recenter(newAspect, c.dist)

@@ -42,7 +42,6 @@ proc main =
     lastModelBuild: Time = Time()
     spinYaw, spinPitch: float32
     lastDist: float32 = -1.0
-    lastAspect: float32 = -1.0
     wasLeft, wasRight, wasUp, wasDown: bool
     prevKeys: set[Button]
     lastCacheAge: Time = fileAge2(cachePath)
@@ -84,7 +83,6 @@ proc main =
   # by scaling the distance for the new aspect.
   if window.size.y != 0:
     cam.fitView(window.size.x.float32 / window.size.y.float32)
-    lastAspect = window.size.x.float32 / window.size.y.float32
 
   window.onFrame = proc() =
     # -- input
@@ -207,13 +205,8 @@ proc main =
     if size != lastSize:
       lastSize = size
       swapchainGood = true
-      # A resize changes the aspect, which changes what "fit" means;
-      # scale the distance so the current framing (fit or zoomed) holds.
-      if lastAspect > 0.0'f32 and winAspect > 0.0'f32 and cam.dist > 0.0'f32:
-        cam.dist *= lastAspect / winAspect
-        cam.recenter(winAspect, cam.dist)
-        lastDist = cam.dist
-      lastAspect = winAspect
+      cam.handleResize(winAspect)
+      lastDist = cam.dist
     if ren[].frame mod 60 == 59:
       swapchainGood = true # retry swapchain after out-of-date frames
     if swapchainGood and size.x > 0 and size.y > 0:
