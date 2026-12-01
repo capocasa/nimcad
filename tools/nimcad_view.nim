@@ -31,10 +31,12 @@ proc main =
     mesh = loadMesh(cachePath)
 
   var cam: Camera
+  var haveCam = false   # true once any mesh has been framed
   if mesh.tris.len > 0:
     let lo = vec3(mesh.minV.x.float32, mesh.minV.y.float32, mesh.minV.z.float32)
     let hi = vec3(mesh.maxV.x.float32, mesh.maxV.y.float32, mesh.maxV.z.float32)
     cam.setBox(lo, hi) # isometric fit at start
+    haveCam = true
 
   var
     lastMouse: IVec2
@@ -176,14 +178,22 @@ proc main =
     if cacheAge != lastCacheAge and fileExists(cachePath):
       try:
         let fresh = loadMesh(cachePath)
-        ren[].uploadMesh(fresh) # camera untouched: swap looks instant
+        ren[].uploadMesh(fresh)
         mesh = fresh
         let lo = vec3(fresh.minV.x.float32, fresh.minV.y.float32, fresh.minV.z.float32)
         let hi = vec3(fresh.maxV.x.float32, fresh.maxV.y.float32, fresh.maxV.z.float32)
-        cam.radius = max(max(hi.x - lo.x, hi.y - lo.y), hi.z - lo.z) * 0.5'f32
-        cam.half = (hi - lo) * 0.5'f32
-        cam.center = (lo + hi) * 0.5'f32
-        cam.dist = clamp(cam.dist, cam.radius * 0.2'f32, cam.radius * 200.0'f32)
+        if not haveCam:
+          # First mesh to arrive (cache was empty at startup): frame it.
+          cam.setBox(lo, hi)
+          cam.fitView(window.size.x.float32 / window.size.y.float32)
+          haveCam = true
+        else:
+          # Later swaps keep the camera; just track the new bounds so fit
+          # and clamps stay valid.
+          cam.radius = max(max(hi.x - lo.x, hi.y - lo.y), hi.z - lo.z) * 0.5'f32
+          cam.half = (hi - lo) * 0.5'f32
+          cam.center = (lo + hi) * 0.5'f32
+          cam.dist = clamp(cam.dist, cam.radius * 0.2'f32, cam.radius * 200.0'f32)
         echo "reloaded mesh (", fresh.tris.len, " tris)"
       except CatchableError as e:
         echo "reload failed, keeping old mesh: ", e.msg
