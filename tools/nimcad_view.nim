@@ -83,6 +83,43 @@ proc basis(c: Camera): tuple[f, r, u: vmath.Vec3] =
   result.r = cross(result.f, up).normalize
   result.u = cross(result.r, result.f)
 
+proc recenter(c: var Camera, aspect, d: float32) =
+  ## Shift the focal point so the projected silhouette is centered at
+  ## camera distance d. Perspective makes screen position x/depth, so the
+  ## needed shift is depth-dependent and must be re-solved when d changes.
+  let b = c.basis()
+  let tanY = tan(25.0'f32 * PI / 180.0'f32)
+  let tanX = tanY * aspect
+  var offs: array[8, vmath.Vec3]
+  var i = 0
+  for sx in [-1.0'f32, 1.0'f32]:
+    for sy in [-1.0'f32, 1.0'f32]:
+      for sz in [-1.0'f32, 1.0'f32]:
+        offs[i] = vec3(sx * c.half.x, sy * c.half.y, sz * c.half.z)
+        inc i
+  var dx, dy: float32
+  for _ in 0 ..< 6:
+    var xr: array[8, float32]
+    var yr: array[8, float32]
+    var zr: array[8, float32]
+    for j, off in offs:
+      xr[j] = dot(off, b.r) - dx
+      yr[j] = dot(off, b.u) - dy
+      zr[j] = dot(off, b.f)
+    var ixmin, ixmax, iymin, iymax = 0
+    for j in 1 ..< 8:
+      let nx = xr[j] / ((zr[j] + d) * tanX)
+      let ny = yr[j] / ((zr[j] + d) * tanY)
+      if nx < xr[ixmin] / ((zr[ixmin] + d) * tanX): ixmin = j
+      if nx > xr[ixmax] / ((zr[ixmax] + d) * tanX): ixmax = j
+      if ny < yr[iymin] / ((zr[iymin] + d) * tanY): iymin = j
+      if ny > yr[iymax] / ((zr[iymax] + d) * tanY): iymax = j
+    let zx = zr[ixmin] + zr[ixmax] + 2.0'f32 * d
+    dx += (xr[ixmin] * (zr[ixmax] + d) + xr[ixmax] * (zr[ixmin] + d)) / zx
+    let zy = zr[iymin] + zr[iymax] + 2.0'f32 * d
+    dy += (yr[iymin] * (zr[iymax] + d) + yr[iymax] * (zr[iymin] + d)) / zy
+  c.focal = c.focal + b.r * dx + b.u * dy
+
 proc fitView(c: var Camera, aspect: float32) =
   ## Fit the bounding box to the viewport for the current view direction:
   ## solve for the smallest camera distance that keeps all 8 box corners
@@ -171,6 +208,7 @@ proc main =
     haveMouse = false
     lastModelBuild: Time = Time()
     spinYaw, spinPitch: float32
+    lastDist: float32 = -1.0
     wasLeft, wasRight, wasUp, wasDown: bool
     prevKeys: set[Button]
     lastCacheAge: Time = fileAge2(cachePath)
@@ -316,6 +354,11 @@ proc main =
     wasUp = keys[KeyUp]
     wasDown = keys[KeyDown]
     prevKeys = downSet
+
+    # Zooming changed the depth-dependent perspective centering; re-solve it
+    if cam.dist != lastDist:
+      cam.recenter(winAspect, cam.dist)
+      lastDist = cam.dist
 
     # -- render
     let size = window.size
