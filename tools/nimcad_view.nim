@@ -58,6 +58,7 @@ type Camera = object
   dist: float32
   radius: float32   # bounding sphere radius of current mesh
   half: vmath.Vec3  # half-extents of the mesh bounding box
+  center: vmath.Vec3 # bounding-box center (focal drifts from it when framing)
 
 proc eye(c: Camera): vmath.Vec3 =
   vec3(
@@ -118,7 +119,7 @@ proc recenter(c: var Camera, aspect, d: float32) =
     dx += (xr[ixmin] * (zr[ixmax] + d) + xr[ixmax] * (zr[ixmin] + d)) / zx
     let zy = zr[iymin] + zr[iymax] + 2.0'f32 * d
     dy += (yr[iymin] * (zr[iymax] + d) + yr[iymax] * (zr[iymin] + d)) / zy
-  c.focal = c.focal + b.r * dx + b.u * dy
+  c.focal = c.center + b.r * dx + b.u * dy
 
 proc fitView(c: var Camera, aspect: float32) =
   ## Fit the bounding box to the viewport for the current view direction:
@@ -166,14 +167,15 @@ proc fitView(c: var Camera, aspect: float32) =
     dx += (xr[ixmin] * (zr[ixmax] + d) + xr[ixmax] * (zr[ixmin] + d)) / zx
     let zy = zr[iymin] + zr[iymax] + 2.0'f32 * d
     dy += (yr[iymin] * (zr[iymax] + d) + yr[iymax] * (zr[iymin] + d)) / zy
-  c.focal = c.focal + b.r * dx + b.u * dy
+  c.focal = c.center + b.r * dx + b.u * dy
   c.dist = d
 
 proc placeFor(c: var Camera, mesh: nrender.TriMesh) =
   ## Point the camera at the mesh's bounding-box center, framed to fit.
   let lo = vec3(mesh.minV.x.float32, mesh.minV.y.float32, mesh.minV.z.float32)
   let hi = vec3(mesh.maxV.x.float32, mesh.maxV.y.float32, mesh.maxV.z.float32)
-  c.focal = (lo + hi) * 0.5'f32
+  c.center = (lo + hi) * 0.5'f32
+  c.focal = c.center
   c.radius = max(max(hi.x - lo.x, hi.y - lo.y), hi.z - lo.z) * 0.5'f32
   if c.radius <= 0: c.radius = 1.0
   c.half = (hi - lo) * 0.5'f32
@@ -343,6 +345,7 @@ proc main =
         let hi = vec3(fresh.maxV.x.float32, fresh.maxV.y.float32, fresh.maxV.z.float32)
         cam.radius = max(max(hi.x - lo.x, hi.y - lo.y), hi.z - lo.z) * 0.5'f32
         cam.half = (hi - lo) * 0.5'f32
+        cam.center = (lo + hi) * 0.5'f32
         cam.dist = clamp(cam.dist, cam.radius * 0.2'f32, cam.radius * 200.0'f32)
         echo "reloaded mesh (", fresh.tris.len, " tris)"
       except CatchableError as e:
