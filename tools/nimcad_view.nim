@@ -140,8 +140,8 @@ proc placeFor(c: var Camera, mesh: nrender.TriMesh) =
   c.radius = max(max(hi.x - lo.x, hi.y - lo.y), hi.z - lo.z) * 0.5'f32
   if c.radius <= 0: c.radius = 1.0
   c.half = (hi - lo) * 0.5'f32
-  c.yaw = 0.7'f32
-  c.pitch = 0.7'f32
+  c.yaw = 0.7854'f32   # isometric, same as the Key1 view
+  c.pitch = 0.6155'f32
   c.dist = 3.0'f32 * c.radius
   c.fitView(1280.0'f32 / 800.0'f32)
 
