@@ -683,3 +683,15 @@ proc newRenderer*(windowXid: uint64): ref VkRenderer =
 
   result[] = r
 
+
+proc checkSwapchainSize*(r: var VkRenderer): bool =
+  ## Recreate the swapchain when the surface's actual extent differs from
+  ## the one in use (X may resize the window without the toolkit noticing).
+  ## Returns true when a recreation happened.
+  var caps: VkSurfaceCapabilitiesKHR
+  discard vkGetPhysicalDeviceSurfaceCapabilitiesKHR(r.pdev, r.surface, caps.addr)
+  let ce = caps.currentExtent
+  if ce.width != 0 and ce.height != 0 and
+      (ce.width != r.extent.width or ce.height != r.extent.height):
+    r.recreateSwapchain()
+    result = true

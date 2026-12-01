@@ -49,7 +49,6 @@ proc main =
     lastCacheAge: Time = fileAge2(cachePath)
     buildProc: Process = nil
     swapchainGood = true
-    lastSize: IVec2
 
   proc rebuild() =
     ## Recompile + run the model script in the background.
@@ -83,8 +82,8 @@ proc main =
   # Fit once the real window size is known; setBox had to guess the
   # aspect before the window existed. Later resizes are handled per-frame
   # by scaling the distance for the new aspect.
-  if window.size.y != 0:
-    cam.fitView(window.size.x.float32 / window.size.y.float32)
+  if ren[].extent.height != 0:
+    cam.fitView(ren[].extent.width.float32 / ren[].extent.height.float32)
 
   window.onFrame = proc() =
     # -- input
@@ -146,7 +145,9 @@ proc main =
     if pressed.contains(KeyEqual): cam.dist /= 1.25'f32
     if pressed.contains(KeyMinus): cam.dist *= 1.25'f32
     let winAspect =
-      if window.size.y != 0: window.size.x.float32 / window.size.y.float32 else: 1.0'f32
+      if ren[].extent.height != 0:
+        ren[].extent.width.float32 / ren[].extent.height.float32
+      else: 1.0'f32
     proc setView(yaw, pitch: float32) =
       cam.yaw = yaw
       cam.pitch = pitch
@@ -185,7 +186,7 @@ proc main =
         if not haveCam:
           # First mesh to arrive (cache was empty at startup): frame it.
           cam.setBox(lo, hi)
-          cam.fitView(window.size.x.float32 / window.size.y.float32)
+          cam.fitView(ren[].extent.width.float32 / ren[].extent.height.float32)
           haveCam = true
         else:
           # Later swaps keep the camera; just track the new bounds so fit
@@ -211,21 +212,20 @@ proc main =
       lastDist = cam.dist
 
     # -- render
-    let size = window.size
-    if size != lastSize:
-      lastSize = size
-      swapchainGood = true
-      cam.handleResize(winAspect)
+    # The X server may resize the window without windy's window.size ever
+    # updating; the surface capabilities are the ground truth. Recenter on
+    # aspect change: the camera itself never moves on resize, so the image
+    # keeps its angular size and resizing back restores it exactly.
+    if ren[].checkSwapchainSize():
+      let a = ren[].extent.width.float32 / ren[].extent.height.float32
+      cam.handleResize(a)
       lastDist = cam.dist
     if ren[].frame mod 60 == 59:
       swapchainGood = true # retry swapchain after out-of-date frames
-    if swapchainGood and size.x > 0 and size.y > 0:
-      if ren[].extent.width != size.x.uint32 or
-          ren[].extent.height != size.y.uint32:
-        ren[].recreateSwapchain()
+    if swapchainGood:
       swapchainGood = false
 
-    var aspect = if size.y != 0: size.x.float / size.y.float else: 1.0
+    var aspect = ren[].extent.width.float / ren[].extent.height.float
     var mvp = cam.viewProj(aspect.float32)
 
     var model = mat4()
