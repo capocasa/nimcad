@@ -1,0 +1,5 @@
+nimcache/
+nimcad_view
+*.spv
+examples/live_demo
+examples/plate
