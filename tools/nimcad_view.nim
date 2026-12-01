@@ -247,6 +247,11 @@ proc main =
   if mesh.tris.len > 0:
     ren[].uploadMesh(mesh)
 
+  # Re-fit now that the real window size (and aspect) is known; placeFor
+  # had to guess the aspect before the window existed.
+  if window.size.y != 0:
+    cam.fitView(window.size.x.float32 / window.size.y.float32)
+
   window.onFrame = proc() =
     # -- input
     let keys = window.buttonDown
@@ -312,7 +317,7 @@ proc main =
       cam.yaw = yaw
       cam.pitch = pitch
       wrapPitch(cam.pitch)
-      cam.fitView(winAspect)
+      cam.recenter(winAspect, cam.dist)   # keep zoom, just re-center
     if pressed.contains(Key1): setView(0.7854'f32, 0.6155'f32)  # isometric
     if pressed.contains(Key2): setView(-PI / 2, 0.0'f32)        # front (-Y)
     if pressed.contains(Key3): setView(PI / 2, 0.0'f32)         # rear (+Y)
